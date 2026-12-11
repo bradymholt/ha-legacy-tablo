@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tablo</title>
+  <link rel="icon" href="icon.svg">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <h1><img src="icon.svg" alt="">Tablo</h1>
+    <nav>
+      <button class="tab active" data-view="live">Live TV</button>
+      <button class="tab" data-view="recordings">Recordings</button>
+    </nav>
+    <div id="status" class="status"></div>
+  </header>
+
+  <main>
+    <section id="live" class="view active">
+      <div id="channels" class="grid channels"></div>
+    </section>
+    <section id="recordings" class="view">
+      <input id="search" type="search" placeholder="Filter recordings">
+      <div id="shows"></div>
+    </section>
+    <p id="message" class="message"></p>
+  </main>
+
+  <div id="player" class="player" hidden>
+    <div class="player-bar">
+      <span id="now-playing"></span>
+      <button id="close-player" aria-label="Close player">✕</button>
+    </div>
+    <video id="video" controls playsinline></video>
+  </div>
+
+  <script src="hls.min.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

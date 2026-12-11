@@ -1,0 +1,312 @@
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const PUBLIC = path.join(here, 'public');
+
+function loadOptions() {
+  try {
+    return JSON.parse(fs.readFileSync('/data/options.json', 'utf8'));
+  } catch {
+    return {};
+  }
+}
+
+const options = loadOptions();
+const TABLO_HOST = process.env.TABLO_HOST || options.tablo_host || '';
+const PORT = Number(process.env.PORT || 8099);
+const API_PORT = 8885;
+const USER_AGENT = 'Tablo-HA-Addon/1.0';
+
+let tabloHost = TABLO_HOST;
+
+async function discoverHost() {
+  if (tabloHost) return tabloHost;
+  const res = await fetch('https://api.tablotv.com/assocserver/getipinfo/');
+  const body = await res.json();
+  const cpe = body.cpes?.[0];
+  if (!cpe) throw new Error('No Tablo found. Set tablo_host in the add-on options.');
+  tabloHost = cpe.private_ip;
+  return tabloHost;
+}
+
+async function tablo(pathname, { method = 'GET', body } = {}) {
+  const host = await discoverHost();
+  const res = await fetch(`http://${host}:${API_PORT}${pathname}`, {
+    method,
+    headers: { 'user-agent': USER_AGENT, ...(body ? { 'content-type': 'application/json' } : {}) },
+    body: body === undefined ? undefined : JSON.stringify(body),
+    signal: AbortSignal.timeout(30000),
+  });
+  const text = await res.text();
+  let data;
+  try {
+    data = text ? JSON.parse(text) : null;
+  } catch {
+    data = text;
+  }
+  if (!res.ok) {
+    const err = new Error(data?.error?.description || `Tablo returned ${res.status}`);
+    err.status = res.status;
+    err.data = data;
+    throw err;
+  }
+  return data;
+}
+
+const objectCache = new Map();
+
+async function batch(paths, { fresh = () => false } = {}) {
+  const missing = paths.filter((p) => !objectCache.has(p) || fresh(objectCache.get(p)));
+  for (let i = 0; i < missing.length; i += 50) {
+    const chunk = missing.slice(i, i + 50);
+    const result = await tablo('/batch', { method: 'POST', body: chunk });
+    for (const [p, obj] of Object.entries(result)) objectCache.set(p, { obj, at: Date.now() });
+  }
+  return paths.map((p) => objectCache.get(p)?.obj).filter(Boolean);
+}
+
+const olderThan = (ms) => (entry) => Date.now() - entry.at > ms;
+
+async function channels() {
+  const paths = await tablo('/guide/channels');
+  const list = await batch(paths, { fresh: olderThan(6 * 3600e3) });
+  return list
+    .map((c) => ({ path: c.path, ...c.channel }))
+    .sort((a, b) => a.major - b.major || a.minor - b.minor);
+}
+
+async function recordings() {
+  const paths = await tablo('/recordings/airings');
+  const unfinished = (entry) => entry.obj.video_details?.state !== 'finished' || olderThan(3600e3)(entry);
+  const airings = await batch(paths, { fresh: unfinished });
+  const seriesPaths = [...new Set(airings.map((a) => a.series_path).filter(Boolean))];
+  const series = new Map((await batch(seriesPaths, { fresh: olderThan(24 * 3600e3) })).map((s) => [s.path, s]));
+  return airings.map((a) => {
+    const s = series.get(a.series_path);
+    const d = a.airing_details || {};
+    return {
+      path: a.path,
+      series_path: a.series_path,
+      show: d.show_title || s?.series?.title || a.movie_airing?.title || 'Untitled',
+      title: a.episode?.title || '',
+      season: a.episode?.season_number,
+      number: a.episode?.number,
+      description: a.episode?.description || s?.series?.description || '',
+      datetime: d.datetime,
+      duration: a.video_details?.duration ?? d.duration,
+      size: a.video_details?.size,
+      state: a.video_details?.state,
+      channel: d.channel?.channel ? `${d.channel.channel.major}.${d.channel.channel.minor} ${d.channel.channel.call_sign}` : '',
+      image: a.snapshot_image?.image_id || s?.series?.thumbnail_image?.image_id || null,
+      cover: s?.series?.thumbnail_image?.image_id || null,
+    };
+  }).sort((a, b) => (b.datetime || '').localeCompare(a.datetime || ''));
+}
+
+const GUIDE_HORIZON_MS = 12 * 3600e3;
+const GUIDE_MAX_AGE_MS = 30 * 60e3;
+let guide = { at: 0, byChannel: new Map() };
+let guideLoading = null;
+
+async function refreshGuide() {
+  const paths = await tablo('/guide/airings');
+  const horizon = Date.now() + GUIDE_HORIZON_MS;
+  const byChannel = new Map();
+  for (let i = 0; i < paths.length; i += 50) {
+    const result = await tablo('/batch', { method: 'POST', body: paths.slice(i, i + 50) });
+    let latest = 0;
+    for (const a of Object.values(result)) {
+      const d = a.airing_details;
+      if (!d?.datetime || !d.channel_path) continue;
+      const start = Date.parse(d.datetime);
+      latest = Math.max(latest, start);
+      if (!byChannel.has(d.channel_path)) byChannel.set(d.channel_path, []);
+      byChannel.get(d.channel_path).push({
+        title: d.show_title || a.movie_airing?.title || 'Untitled',
+        episode: a.episode?.title || '',
+        start,
+        end: start + (d.duration || 0) * 1000,
+      });
+    }
+    if (latest > horizon) break;
+  }
+  for (const list of byChannel.values()) list.sort((x, y) => x.start - y.start);
+  guide = { at: Date.now(), byChannel };
+}
+
+async function nowNext() {
+  if (Date.now() - guide.at > GUIDE_MAX_AGE_MS) {
+    guideLoading ??= refreshGuide().finally(() => (guideLoading = null));
+    if (!guide.at) await guideLoading;
+  }
+  const now = Date.now();
+  const out = {};
+  for (const [channel, list] of guide.byChannel) {
+    const upcoming = list.filter((a) => a.end > now);
+    const current = upcoming[0]?.start <= now ? upcoming.shift() : null;
+    out[channel] = { now: current, next: upcoming[0] || null };
+  }
+  return out;
+}
+
+async function status() {
+  const [info, tuners, drives] = await Promise.all([
+    tablo('/server/info'),
+    tablo('/server/tuners'),
+    tablo('/server/harddrives'),
+  ]);
+  const count = info.model?.tuners || tuners.length;
+  return {
+    name: info.model?.name,
+    version: info.version,
+    host: tabloHost,
+    tuners: tuners.slice(0, count),
+    drives: drives.map((d) => ({ name: d.name, size: d.size, usage: d.usage, free: d.free })),
+  };
+}
+
+const WATCHABLE = /^\/(guide\/channels|recordings\/series\/episodes|recordings\/movies\/airings|recordings\/sports\/events|recordings\/programs)\/\d+$/;
+
+async function watch(target) {
+  if (!WATCHABLE.test(target)) {
+    const err = new Error('Not something that can be played');
+    err.status = 400;
+    throw err;
+  }
+  const res = await tablo(`${target}/watch`, { method: 'POST' });
+  const url = new URL(res.playlist_url);
+  return {
+    playlist: `stream${url.pathname.replace(/^\/stream/, '')}${url.search}`,
+    token: res.token,
+    keepalive: res.keepalive,
+  };
+}
+
+const TOKEN = /^[0-9a-f-]{36}$/i;
+
+async function session(token, action) {
+  if (!TOKEN.test(token || '')) {
+    const err = new Error('Invalid session');
+    err.status = 400;
+    throw err;
+  }
+  if (action === 'keepalive') return tablo(`/player/sessions/${token}/keepalive`, { method: 'POST' });
+  await tablo(`/player/sessions/${token}`, { method: 'DELETE' }).catch(() => {});
+  return {};
+}
+
+function rewritePlaylist(text) {
+  return text
+    .split('\n')
+    .map((line) => {
+      if (line.startsWith('/stream/')) return line.slice('/stream/'.length);
+      return line.replace(/URI="\/stream\//g, 'URI="');
+    })
+    .join('\n');
+}
+
+function proxyStream(req, res, upstreamPath) {
+  const headers = { 'user-agent': USER_AGENT };
+  if (req.headers.range) headers.range = req.headers.range;
+  const isPlaylist = upstreamPath.split('?')[0].endsWith('.m3u8');
+  discoverHost().then((host) => {
+    const up = http.request({ host, port: 80, path: upstreamPath, method: 'GET', headers }, (upRes) => {
+      if (isPlaylist && upRes.statusCode === 200) {
+        let body = '';
+        upRes.setEncoding('utf8');
+        upRes.on('data', (c) => (body += c));
+        upRes.on('end', () => {
+          res.writeHead(200, { 'content-type': 'application/vnd.apple.mpegurl', 'cache-control': 'no-store' });
+          res.end(rewritePlaylist(body));
+        });
+        return;
+      }
+      const out = { 'cache-control': 'no-store' };
+      for (const h of ['content-type', 'content-length', 'content-range', 'accept-ranges']) {
+        if (upRes.headers[h]) out[h] = upRes.headers[h];
+      }
+      res.writeHead(upRes.statusCode, out);
+      upRes.pipe(res);
+    });
+    up.on('error', (e) => {
+      if (!res.headersSent) res.writeHead(502);
+      res.end(String(e.message));
+    });
+    req.on('close', () => up.destroy());
+    up.end();
+  }, (e) => {
+    res.writeHead(502);
+    res.end(String(e.message));
+  });
+}
+
+function proxyImage(res, id) {
+  discoverHost().then((host) => {
+    http.get({ host, port: API_PORT, path: `/images/${id}`, headers: { 'user-agent': USER_AGENT } }, (upRes) => {
+      res.writeHead(upRes.statusCode, {
+        'content-type': upRes.headers['content-type'] || 'image/jpeg',
+        'cache-control': upRes.statusCode === 200 ? 'public, max-age=86400' : 'no-store',
+      });
+      upRes.pipe(res);
+    }).on('error', () => {
+      res.writeHead(502);
+      res.end();
+    });
+  });
+}
+
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.svg': 'image/svg+xml',
+};
+
+function serveStatic(res, pathname) {
+  const file = path.join(PUBLIC, pathname === '/' ? 'index.html' : pathname);
+  if (!file.startsWith(PUBLIC + path.sep) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) {
+    res.writeHead(404);
+    res.end('Not found');
+    return;
+  }
+  res.writeHead(200, { 'content-type': MIME[path.extname(file)] || 'application/octet-stream' });
+  fs.createReadStream(file).pipe(res);
+}
+
+function sendJson(res, status, data) {
+  res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' });
+  res.end(JSON.stringify(data));
+}
+
+async function readBody(req) {
+  let body = '';
+  for await (const chunk of req) body += chunk;
+  return body ? JSON.parse(body) : {};
+}
+
+const server = http.createServer(async (req, res) => {
+  const url = new URL(req.url, 'http://local');
+  const p = url.pathname;
+  try {
+    if (p.startsWith('/stream/')) return proxyStream(req, res, p + url.search);
+    if (p.startsWith('/images/')) return proxyImage(res, p.slice('/images/'.length).replace(/\D/g, ''));
+    if (p === '/api/status') return sendJson(res, 200, await status());
+    if (p === '/api/channels') return sendJson(res, 200, await channels());
+    if (p === '/api/recordings') return sendJson(res, 200, await recordings());
+    if (p === '/api/guide/now') return sendJson(res, 200, await nowNext());
+    if (p === '/api/watch' && req.method === 'POST') return sendJson(res, 200, await watch((await readBody(req)).path));
+    if (p === '/api/keepalive' && req.method === 'POST') return sendJson(res, 200, await session((await readBody(req)).token, 'keepalive'));
+    if (p === '/api/stop' && req.method === 'POST') return sendJson(res, 200, await session((await readBody(req)).token, 'stop'));
+    if (p.startsWith('/api/')) return sendJson(res, 404, { error: 'Unknown endpoint' });
+    return serveStatic(res, p);
+  } catch (e) {
+    return sendJson(res, e.status || 500, { error: e.message });
+  }
+});
+
+server.listen(PORT, () => {
+  console.log(`Tablo add-on listening on ${PORT}, Tablo at ${TABLO_HOST || '(auto-discover)'}`);
+});

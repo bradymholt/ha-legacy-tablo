@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 200">
+  <g transform="translate(10,20) scale(0.625)">
+    <defs>
+      <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#2b3a4f"/>
+        <stop offset="1" stop-color="#151c27"/>
+      </linearGradient>
+    </defs>
+    <rect width="256" height="256" rx="56" fill="url(#bg)"/>
+    <g stroke="#e8ecf1" stroke-width="12" stroke-linecap="round" fill="none">
+      <line x1="128" y1="78" x2="92" y2="34"/>
+      <line x1="128" y1="78" x2="164" y2="34"/>
+    </g>
+    <circle cx="128" cy="78" r="9" fill="#e8ecf1"/>
+    <rect x="38" y="84" width="180" height="128" rx="26" fill="#e8ecf1"/>
+    <rect x="56" y="102" width="144" height="92" rx="14" fill="#151c27"/>
+    <path d="M112 124 L112 172 L152 148 Z" fill="#2ea8e0" stroke="#2ea8e0" stroke-width="8" stroke-linejoin="round"/>
+  </g>
+  <text x="190" y="92" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="44" font-weight="700" fill="#2b3a4f">Legacy Tablo</text>
+  <text x="190" y="142" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="44" font-weight="300" fill="#2ea8e0">Viewer</text>
+</svg>
