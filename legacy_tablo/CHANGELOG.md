@@ -1,0 +1,20 @@
+# Changelog
+
+## 0.3.1
+
+- Installs and updates now download a ready-made image instead of building on your Home Assistant box.
+
+## 0.3.0
+
+- New Guide tab: a 12-hour grid of every channel. Tap a show that's on now to watch it, or a later show for its details. Shows scheduled to record are marked with a red dot.
+
+## 0.2.0
+
+- Renamed to Legacy Tablo Viewer, with a new icon and logo.
+- Live TV cards show what's on now and next, with a progress bar.
+- Streams stay alive during long shows.
+- Closing the player frees the tuner, so switching channels doesn't run out of tuners.
+
+## 0.1.0
+
+- First release: live TV, recordings, tuner and disk status.
