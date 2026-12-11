@@ -1,9 +1,5 @@
 # Changelog
 
-## 0.3.1
-
-- Installs and updates now download a ready-made image instead of building on your Home Assistant box.
-
 ## 0.3.0
 
 - New Guide tab: a 12-hour grid of every channel. Tap a show that's on now to watch it, or a later show for its details. Shows scheduled to record are marked with a red dot.
