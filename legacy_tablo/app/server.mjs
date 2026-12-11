@@ -106,7 +106,7 @@ async function recordings() {
   }).sort((a, b) => (b.datetime || '').localeCompare(a.datetime || ''));
 }
 
-const GUIDE_HORIZON_MS = 12 * 3600e3;
+const GUIDE_HORIZON_MS = 24 * 3600e3;
 const GUIDE_MAX_AGE_MS = 30 * 60e3;
 let guide = { at: 0, byChannel: new Map() };
 let guideLoading = null;
@@ -126,7 +126,9 @@ async function refreshGuide() {
       if (!byChannel.has(d.channel_path)) byChannel.set(d.channel_path, []);
       byChannel.get(d.channel_path).push({
         title: d.show_title || a.movie_airing?.title || 'Untitled',
-        episode: a.episode?.title || '',
+        episode: a.episode?.title && a.episode.title !== 'None' ? a.episode.title : '',
+        description: a.episode?.description || a.movie_airing?.description || a.event?.description || '',
+        scheduled: a.schedule?.state === 'scheduled',
         start,
         end: start + (d.duration || 0) * 1000,
       });
@@ -148,6 +150,17 @@ async function nowNext() {
     const upcoming = list.filter((a) => a.end > now);
     const current = upcoming[0]?.start <= now ? upcoming.shift() : null;
     out[channel] = { now: current, next: upcoming[0] || null };
+  }
+  return out;
+}
+
+async function guideGrid(hours) {
+  await nowNext();
+  const from = Date.now() - 30 * 60e3;
+  const to = Date.now() + Math.min(Math.max(hours, 1), 24) * 3600e3;
+  const out = {};
+  for (const [channel, list] of guide.byChannel) {
+    out[channel] = list.filter((a) => a.end > from && a.start < to);
   }
   return out;
 }
@@ -297,6 +310,7 @@ const server = http.createServer(async (req, res) => {
     if (p === '/api/channels') return sendJson(res, 200, await channels());
     if (p === '/api/recordings') return sendJson(res, 200, await recordings());
     if (p === '/api/guide/now') return sendJson(res, 200, await nowNext());
+    if (p === '/api/guide') return sendJson(res, 200, await guideGrid(Number(url.searchParams.get('hours')) || 12));
     if (p === '/api/watch' && req.method === 'POST') return sendJson(res, 200, await watch((await readBody(req)).path));
     if (p === '/api/keepalive' && req.method === 'POST') return sendJson(res, 200, await session((await readBody(req)).token, 'keepalive'));
     if (p === '/api/stop' && req.method === 'POST') return sendJson(res, 200, await session((await readBody(req)).token, 'stop'));

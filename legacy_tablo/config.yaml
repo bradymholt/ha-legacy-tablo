@@ -1,5 +1,5 @@
 name: Legacy Tablo Viewer
-version: "0.2.0"
+version: "0.3.0"
 slug: legacy_tablo
 description: Watch live TV and recordings from a legacy Tablo OTA DVR
 url: https://github.com/bradymholt/ha-legacy-tablo
