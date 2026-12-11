@@ -98,6 +98,92 @@ async function loadGuide() {
   } catch {}
 }
 
+const SLOT_MS = 30 * 60e3;
+const SLOT_PX = 180;
+const LABEL_PX = 130;
+const GRID_HOURS = 12;
+let guideGrid = null;
+let guideGridAt = 0;
+
+function px(ms) {
+  return (ms / SLOT_MS) * SLOT_PX;
+}
+
+function channelLabel(c) {
+  return `${c.major}.${c.minor} ${c.call_sign}`;
+}
+
+function showDetail(c, a) {
+  const detail = $('#guide-detail');
+  const onNow = a.start <= Date.now() && Date.now() < a.end;
+  detail.replaceChildren(
+    el('div', { class: 'detail-head' },
+      el('div', {},
+        el('div', { class: 'detail-title' }, a.title),
+        el('div', { class: 'detail-sub' }, [a.episode, `${formatTime(a.start)} – ${formatTime(a.end)}`, channelLabel(c), a.scheduled ? 'Scheduled to record' : ''].filter(Boolean).join(' · ')),
+      ),
+      el('div', { class: 'detail-actions' },
+        onNow ? el('button', { class: 'primary', onclick: () => play(c.path, `${channelLabel(c)} — ${a.title}`) }, 'Watch') : null,
+        el('button', { onclick: () => (detail.hidden = true), 'aria-label': 'Close details' }, '✕'),
+      ),
+    ),
+    a.description ? el('p', {}, a.description) : null,
+  );
+  detail.hidden = false;
+}
+
+function renderGuideGrid() {
+  if (!guideGrid) return;
+  const now = Date.now();
+  const from = Math.floor(now / SLOT_MS) * SLOT_MS;
+  const to = from + GRID_HOURS * 3600e3;
+  const width = px(to - from);
+
+  const header = el('div', { class: 'g-header', style: `width:${LABEL_PX + width}px` },
+    el('div', { class: 'g-corner', style: `width:${LABEL_PX}px` }),
+    ...Array.from({ length: (to - from) / SLOT_MS }, (_, i) =>
+      el('div', { class: 'g-time', style: `left:${LABEL_PX + i * SLOT_PX}px;width:${SLOT_PX}px` }, formatTime(from + i * SLOT_MS))));
+
+  const rows = channels.map((c) => {
+    const programs = (guideGrid[c.path] || []).filter((a) => a.end > from && a.start < to);
+    return el('div', { class: 'g-row', style: `width:${LABEL_PX + width}px` },
+      el('button', { class: 'g-label', style: `width:${LABEL_PX}px`, onclick: () => play(c.path, channelLabel(c)) },
+        el('span', { class: 'num' }, `${c.major}.${c.minor}`), el('span', { class: 'name' }, c.call_sign)),
+      el('div', { class: 'g-track', style: `width:${width}px` }, ...programs.map((a) => {
+        const start = Math.max(a.start, from);
+        const end = Math.min(a.end, to);
+        const onNow = a.start <= now && now < a.end;
+        return el('button', {
+          class: `g-prog${onNow ? ' on-now' : ''}${a.end <= now ? ' past' : ''}`,
+          style: `left:${px(start - from)}px;width:${Math.max(px(end - start) - 3, 6)}px`,
+          title: `${a.title}${a.episode ? `: ${a.episode}` : ''}\n${formatTime(a.start)} – ${formatTime(a.end)}`,
+          onclick: () => (onNow ? play(c.path, `${channelLabel(c)} — ${a.title}`) : showDetail(c, a)),
+        },
+          el('span', { class: 'g-title' }, a.scheduled ? el('span', { class: 'rec-dot', title: 'Scheduled to record' }) : null, a.title),
+          a.episode ? el('span', { class: 'g-ep' }, a.episode) : null);
+      })));
+  });
+
+  const nowLine = el('div', { class: 'g-now', style: `left:${LABEL_PX + px(now - from)}px` });
+  const scroller = $('#guide-grid');
+  const { scrollLeft, scrollTop } = scroller;
+  scroller.replaceChildren(el('div', { class: 'g-inner', style: `width:${LABEL_PX + width}px` }, header, ...rows, nowLine));
+  scroller.scrollLeft = scrollLeft;
+  scroller.scrollTop = scrollTop;
+}
+
+async function loadGuideGrid() {
+  if (guideGrid && Date.now() - guideGridAt < 5 * 60e3) return renderGuideGrid();
+  if (!guideGrid) $('#guide-grid').replaceChildren(el('p', { class: 'message' }, 'Loading guide…'));
+  try {
+    guideGrid = await api(`guide?hours=${GRID_HOURS}`);
+    guideGridAt = Date.now();
+    renderGuideGrid();
+  } catch (e) {
+    $('#guide-grid').replaceChildren(el('p', { class: 'message' }, `Couldn't load the guide: ${e.message}`));
+  }
+}
+
 function episodeLabel(r) {
   if (r.title) return r.title;
   return formatDate(r.datetime);
@@ -182,13 +268,14 @@ function showView(name) {
   document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t.dataset.view === name));
   document.querySelectorAll('.view').forEach((v) => v.classList.toggle('active', v.id === name));
   history.replaceState(null, '', `#${name}`);
+  if (name === 'guide') loadGuideGrid();
 }
 
 for (const tab of document.querySelectorAll('.tab')) {
   tab.addEventListener('click', () => showView(tab.dataset.view));
 }
 
-if (location.hash === '#recordings') showView('recordings');
+if (['#recordings', '#guide'].includes(location.hash)) showView(location.hash.slice(1));
 
 $('#search').addEventListener('input', renderRecordings);
 
@@ -198,8 +285,12 @@ async function init() {
   setInterval(loadStatus, 30000);
   try {
     await Promise.all([loadChannels(), loadRecordings()]);
+    renderGuideGrid();
     loadGuide();
-    setInterval(loadGuide, 60000);
+    setInterval(() => {
+      loadGuide();
+      if ($('#guide').classList.contains('active')) loadGuideGrid();
+    }, 60000);
     showMessage('');
   } catch (e) {
     showMessage(`Couldn't reach the Tablo: ${e.message}`);

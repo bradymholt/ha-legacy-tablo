@@ -12,6 +12,7 @@
     <h1><img src="icon.svg" alt="">Tablo</h1>
     <nav>
       <button class="tab active" data-view="live">Live TV</button>
+      <button class="tab" data-view="guide">Guide</button>
       <button class="tab" data-view="recordings">Recordings</button>
     </nav>
     <div id="status" class="status"></div>
@@ -20,6 +21,10 @@
   <main>
     <section id="live" class="view active">
       <div id="channels" class="grid channels"></div>
+    </section>
+    <section id="guide" class="view">
+      <div id="guide-grid" class="guide-grid"></div>
+      <div id="guide-detail" class="guide-detail" hidden></div>
     </section>
     <section id="recordings" class="view">
       <input id="search" type="search" placeholder="Filter recordings">
