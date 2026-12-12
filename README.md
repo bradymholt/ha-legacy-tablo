@@ -8,7 +8,7 @@ Tablo no longer develops for its legacy devices, and its web app no longer works
 
 | Live TV | Recordings |
 | --- | --- |
-| ![Live TV channels with what's on now and next](art/screenshot-live.png) | ![Recordings library](art/screenshot-recordings.png) |
+| ![Live TV channels with what's on now and next](art/screenshot-live.png) | ![Recordings library](art/recordings.png) |
 
 ## Features
 
