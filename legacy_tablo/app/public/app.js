@@ -113,20 +113,73 @@ function channelLabel(c) {
   return `${c.major}.${c.minor} ${c.call_sign}`;
 }
 
-function showDetail(c, a) {
+function recordStatus(a) {
+  if (a.state === 'scheduled') return 'Scheduled to record';
+  if (a.state === 'conflict') return 'Recording conflict: both tuners are busy';
+  if (a.state === 'skipped') return a.skip === 'duplicate' ? "Won't record: already recorded" : `Won't record${a.skip ? ` (${a.skip.replace(/_/g, ' ')})` : ''}`;
+  return '';
+}
+
+function applySchedule(airings) {
+  for (const list of Object.values(guideGrid || {})) {
+    for (const a of list) if (airings[a.path]) Object.assign(a, airings[a.path]);
+  }
+  renderGuideGrid();
+}
+
+async function changeSchedule(c, a, body, buttons) {
+  buttons.forEach((b) => (b.disabled = true));
+  try {
+    const result = await api('schedule', body);
+    applySchedule(result.airings);
+    showDetail(c, a, result.rule);
+  } catch (e) {
+    buttons.forEach((b) => (b.disabled = false));
+    $('#guide-detail .detail-error').textContent = `Couldn't change the recording: ${e.message}`;
+  }
+}
+
+function recordButtons(c, a, rule) {
+  if (a.end <= Date.now() || !a.path) return null;
+  const buttons = [];
+  const add = (label, body, active) => {
+    const b = el('button', { class: active ? 'primary' : '', onclick: () => changeSchedule(c, a, body, buttons) }, label);
+    buttons.push(b);
+    return b;
+  };
+  const episode = add(a.scheduled ? 'Cancel recording' : 'Record', { path: a.path, record: !a.scheduled }, false);
+  if (!a.series_path) return el('div', { class: 'record-actions' }, episode);
+  const series = el('div', { class: 'segmented', role: 'group', 'aria-label': 'Record series' },
+    el('span', { class: 'seg-label' }, 'Series'),
+    ...[['none', 'Off'], ['new', 'New'], ['all', 'All']].map(([value, label]) =>
+      add(label, { series: a.series_path, rule: value }, rule === value)));
+  if (rule === undefined) {
+    series.querySelectorAll('button').forEach((b) => (b.disabled = true));
+    api(`schedule?series=${encodeURIComponent(a.series_path)}`).then(
+      (r) => showDetail(c, a, r.rule),
+      () => series.querySelectorAll('button').forEach((b) => (b.disabled = false)),
+    );
+  }
+  return el('div', { class: 'record-actions' }, episode, series);
+}
+
+function showDetail(c, a, rule) {
   const detail = $('#guide-detail');
   const onNow = a.start <= Date.now() && Date.now() < a.end;
   detail.replaceChildren(
     el('div', { class: 'detail-head' },
       el('div', {},
         el('div', { class: 'detail-title' }, a.title),
-        el('div', { class: 'detail-sub' }, [a.episode, `${formatTime(a.start)} – ${formatTime(a.end)}`, channelLabel(c), a.scheduled ? 'Scheduled to record' : ''].filter(Boolean).join(' · ')),
+        el('div', { class: 'detail-sub' }, [a.episode, `${formatTime(a.start)} – ${formatTime(a.end)}`, channelLabel(c)].filter(Boolean).join(' · ')),
+        recordStatus(a) ? el('div', { class: `detail-rec ${a.state}` }, a.scheduled ? el('span', { class: 'rec-dot' }) : null, recordStatus(a)) : null,
       ),
       el('div', { class: 'detail-actions' },
         onNow ? el('button', { class: 'primary', onclick: () => play(c.path, `${channelLabel(c)} — ${a.title}`) }, 'Watch') : null,
         el('button', { onclick: () => (detail.hidden = true), 'aria-label': 'Close details' }, '✕'),
       ),
     ),
+    recordButtons(c, a, rule),
+    el('div', { class: 'detail-error' }),
     a.description ? el('p', {}, a.description) : null,
   );
   detail.hidden = false;

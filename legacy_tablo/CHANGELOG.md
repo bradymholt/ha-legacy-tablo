@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.0
+
+- Record from the Guide: tap a later show to record that episode, or set its series to record new episodes or every airing.
+
 ## 0.4.0
 
 - Finds the Tablo again when its IP address changes, such as after switching between Wi-Fi and Ethernet. No need to update `tablo_host`.
