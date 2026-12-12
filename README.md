@@ -4,7 +4,11 @@ A Home Assistant add-on for watching live TV and recordings from a **legacy Tabl
 
 Tablo no longer develops for its legacy devices, and its web app no longer works in Chrome. This add-on talks to the Tablo on your local network and serves everything through Home Assistant, so it works in any browser and in the Home Assistant mobile apps, at home or remotely.
 
-![Guide grid](art/screenshot-guide.png)
+![Guide grid with a show's recording options open](art/screenshot-guide.png)
+
+| Live TV | Recordings |
+| --- | --- |
+| ![Live TV channels with what's on now and next](art/screenshot-live.png) | ![Recordings library](art/screenshot-recordings.png) |
 
 ## Features
 
