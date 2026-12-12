@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.0
+
+- Finds the Tablo again when its IP address changes, such as after switching between Wi-Fi and Ethernet. No need to update `tablo_host`.
+
 ## 0.3.0
 
 - New Guide tab: a 12-hour grid of every channel. Tap a show that's on now to watch it, or a later show for its details. Shows scheduled to record are marked with a red dot.

@@ -4,7 +4,7 @@ Watch live TV and recordings from a legacy Tablo OTA DVR (DUAL, DUAL LITE, QUAD)
 
 ## Options
 
-- `tablo_host`: the Tablo's IP address. Leave empty to find it automatically through Tablo's discovery service, which only works when Home Assistant and the Tablo share an internet connection.
+- `tablo_host`: the Tablo's IP address. Optional: if it's empty or the Tablo stops answering there, the add-on finds it through Tablo's discovery service, which only works when Home Assistant and the Tablo share an internet connection.
 
 ## Tips
 
