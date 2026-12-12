@@ -21,25 +21,86 @@ const API_PORT = 8885;
 const USER_AGENT = 'Tablo-HA-Addon/1.0';
 
 let tabloHost = TABLO_HOST;
+let hostVerified = false;
+let resolving = null;
+let lastFailedResolve = 0;
+
+async function isTablo(host) {
+  try {
+    const res = await fetch(`http://${host}:${API_PORT}/server/info`, {
+      headers: { 'user-agent': USER_AGENT },
+      signal: AbortSignal.timeout(3000),
+    });
+    return Boolean((await res.json()).server_id);
+  } catch {
+    return false;
+  }
+}
+
+async function lookupHosts() {
+  try {
+    const res = await fetch('https://api.tablotv.com/assocserver/getipinfo/', { signal: AbortSignal.timeout(10000) });
+    const body = await res.json();
+    return (body.cpes || []).map((cpe) => cpe.private_ip).filter(Boolean);
+  } catch {
+    return [];
+  }
+}
+
+async function resolveHost() {
+  if (tabloHost && (await isTablo(tabloHost))) return tabloHost;
+  for (const candidate of await lookupHosts()) {
+    if (candidate !== tabloHost && (await isTablo(candidate))) {
+      console.log(`Found the Tablo at ${candidate}${tabloHost ? ` (was ${tabloHost})` : ''}`);
+      tabloHost = candidate;
+      return tabloHost;
+    }
+  }
+  throw new Error(
+    tabloHost
+      ? `No Tablo at ${tabloHost}, and it couldn't be found on the network`
+      : 'No Tablo found. Set tablo_host in the add-on options.',
+  );
+}
 
 async function discoverHost() {
-  if (tabloHost) return tabloHost;
-  const res = await fetch('https://api.tablotv.com/assocserver/getipinfo/');
-  const body = await res.json();
-  const cpe = body.cpes?.[0];
-  if (!cpe) throw new Error('No Tablo found. Set tablo_host in the add-on options.');
-  tabloHost = cpe.private_ip;
-  return tabloHost;
+  if (hostVerified) return tabloHost;
+  if (!resolving) {
+    if (Date.now() - lastFailedResolve < 30000) throw new Error(`Tablo unreachable at ${tabloHost || 'unknown address'}`);
+    resolving = resolveHost()
+      .then((host) => {
+        hostVerified = true;
+        return host;
+      })
+      .catch((err) => {
+        lastFailedResolve = Date.now();
+        throw err;
+      })
+      .finally(() => {
+        resolving = null;
+      });
+  }
+  return resolving;
+}
+
+function hostFailed() {
+  hostVerified = false;
 }
 
 async function tablo(pathname, { method = 'GET', body } = {}) {
   const host = await discoverHost();
-  const res = await fetch(`http://${host}:${API_PORT}${pathname}`, {
-    method,
-    headers: { 'user-agent': USER_AGENT, ...(body ? { 'content-type': 'application/json' } : {}) },
-    body: body === undefined ? undefined : JSON.stringify(body),
-    signal: AbortSignal.timeout(30000),
-  });
+  let res;
+  try {
+    res = await fetch(`http://${host}:${API_PORT}${pathname}`, {
+      method,
+      headers: { 'user-agent': USER_AGENT, ...(body ? { 'content-type': 'application/json' } : {}) },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal: AbortSignal.timeout(30000),
+    });
+  } catch (err) {
+    hostFailed();
+    throw err;
+  }
   const text = await res.text();
   let data;
   try {
@@ -244,11 +305,16 @@ function proxyStream(req, res, upstreamPath) {
       res.writeHead(upRes.statusCode, out);
       upRes.pipe(res);
     });
+    let clientGone = false;
     up.on('error', (e) => {
+      if (!clientGone) hostFailed();
       if (!res.headersSent) res.writeHead(502);
       res.end(String(e.message));
     });
-    req.on('close', () => up.destroy());
+    req.on('close', () => {
+      clientGone = true;
+      up.destroy();
+    });
     up.end();
   }, (e) => {
     res.writeHead(502);
@@ -265,9 +331,13 @@ function proxyImage(res, id) {
       });
       upRes.pipe(res);
     }).on('error', () => {
+      hostFailed();
       res.writeHead(502);
       res.end();
     });
+  }, () => {
+    res.writeHead(502);
+    res.end();
   });
 }
 
@@ -322,5 +392,9 @@ const server = http.createServer(async (req, res) => {
 });
 
 server.listen(PORT, () => {
-  console.log(`Tablo add-on listening on ${PORT}, Tablo at ${TABLO_HOST || '(auto-discover)'}`);
+  console.log(`Tablo add-on listening on ${PORT}`);
+  discoverHost().then(
+    (host) => console.log(`Tablo at ${host}`),
+    (err) => console.log(err.message),
+  );
 });

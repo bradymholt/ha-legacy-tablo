@@ -36,7 +36,7 @@ Or manually:
 
 | Option | Description |
 |---|---|
-| `tablo_host` | The Tablo's IP address, e.g. `192.168.1.50`. Leave empty to find it automatically through Tablo's discovery service, which only works when Home Assistant and the Tablo share an internet connection. Giving the Tablo a fixed IP in your router and entering it here is the most reliable option. |
+| `tablo_host` | Optional. The Tablo's IP address, e.g. `192.168.1.50`. If it's empty or the Tablo stops answering there (its IP changed), the add-on finds it through Tablo's discovery service, which only works when Home Assistant and the Tablo share an internet connection. A fixed IP from your router is still the most reliable option. |
 
 ## How it works
 
