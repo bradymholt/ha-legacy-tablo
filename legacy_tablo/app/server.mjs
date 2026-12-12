@@ -313,6 +313,19 @@ async function watch(target) {
   };
 }
 
+const DELETABLE = /^\/recordings\/(series\/episodes|movies\/airings|sports\/events|programs)\/\d+$/;
+
+async function deleteRecording(recordingPath) {
+  if (!DELETABLE.test(recordingPath || '')) {
+    const err = new Error('Not a recording');
+    err.status = 400;
+    throw err;
+  }
+  await tablo(recordingPath, { method: 'DELETE' });
+  objectCache.delete(recordingPath);
+  return {};
+}
+
 const TOKEN = /^[0-9a-f-]{36}$/i;
 
 async function session(token, action) {
@@ -437,6 +450,7 @@ const server = http.createServer(async (req, res) => {
     if (p === '/api/guide') return sendJson(res, 200, await guideGrid(Number(url.searchParams.get('hours')) || 12));
     if (p === '/api/schedule' && req.method === 'POST') return sendJson(res, 200, await schedule(await readBody(req)));
     if (p === '/api/schedule') return sendJson(res, 200, await seriesRule(url.searchParams.get('series')));
+    if (p === '/api/delete' && req.method === 'POST') return sendJson(res, 200, await deleteRecording((await readBody(req)).path));
     if (p === '/api/watch' && req.method === 'POST') return sendJson(res, 200, await watch((await readBody(req)).path));
     if (p === '/api/keepalive' && req.method === 'POST') return sendJson(res, 200, await session((await readBody(req)).token, 'keepalive'));
     if (p === '/api/stop' && req.method === 'POST') return sendJson(res, 200, await session((await readBody(req)).token, 'stop'));

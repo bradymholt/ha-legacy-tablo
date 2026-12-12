@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.0
+
+- Delete recordings: tap the trash button on a recording, then tap again to confirm.
+
 ## 0.5.0
 
 - Record from the Guide: tap a later show to record that episode, or set its series to record new episodes or every airing.

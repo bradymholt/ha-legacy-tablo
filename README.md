@@ -10,7 +10,7 @@ Tablo no longer develops for its legacy devices, and its web app no longer works
 
 - **Live TV** with what's on now and next for every channel, and a progress bar for the current show
 - **Guide grid** for the next 12 hours: tap a show that's on now to watch it, or any later show to record it, or record every new or every airing of a series. Shows scheduled to record are marked with a red dot.
-- **Recordings** library with thumbnails and a filter
+- **Recordings** library with thumbnails and a filter; delete a recording from its card
 - **Plays in the browser** using hls.js (Chrome, Firefox, Edge, Safari) or native HLS where needed
 - **Tuner and disk status** in the header
 - **No direct browser-to-Tablo connection**: the add-on proxies the API and the video, so it works over Home Assistant remote access, Tailscale, and HTTPS, and avoids Chrome's local network restrictions
@@ -43,10 +43,6 @@ Or manually:
 Legacy Tablos run an unauthenticated JSON API on port 8885. To play something, the add-on asks the Tablo to start a session, which returns an HLS playlist. The add-on rewrites the playlist so every request goes back through it, forwards byte-range requests for the video segments, and keeps the session alive while you watch. Closing the player ends the session so the tuner is free for the next channel.
 
 Video is streamed at the Tablo's own quality setting (set in the Tablo's settings, separately for live TV and recordings). If remote viewing stutters, lower the live TV quality to 720p.
-
-## Not yet supported
-
-- Deleting recordings
 
 ## Disclaimer
 

@@ -250,13 +250,49 @@ function renderRecordings() {
     return;
   }
   $('#shows').replaceChildren(el('div', { class: 'grid episodes' }, ...filtered.map((r) =>
-    el('button', { class: 'card episode', title: r.description, onclick: () => play(r.path, `${r.show} — ${episodeLabel(r)}`) },
-      el('img', { src: r.image ? `images/${r.image}` : '', alt: '', loading: 'lazy' }),
-      el('div', { class: 'meta' },
-        el('div', { class: 'title' }, r.show, r.state === 'recording' ? el('span', { class: 'badge' }, 'REC') : null),
-        el('div', { class: 'sub' }, [episodeLabel(r), formatDuration(r.duration), r.channel].filter(Boolean).join(' · ')),
+    el('div', { class: 'episode-wrap' },
+      el('button', { class: 'card episode', title: r.description, onclick: () => play(r.path, `${r.show} — ${episodeLabel(r)}`) },
+        el('img', { src: r.image ? `images/${r.image}` : '', alt: '', loading: 'lazy' }),
+        el('div', { class: 'meta' },
+          el('div', { class: 'title' }, r.show, r.state === 'recording' ? el('span', { class: 'badge' }, 'REC') : null),
+          el('div', { class: 'sub' }, [episodeLabel(r), formatDuration(r.duration), r.channel].filter(Boolean).join(' · ')),
+        ),
       ),
+      deleteButton(r),
     ))));
+}
+
+function deleteButton(r) {
+  const label = `${r.show} — ${episodeLabel(r)}`;
+  const button = el('button', { class: 'delete', title: `Delete ${label}`, 'aria-label': `Delete ${label}` }, '🗑');
+  let armed = null;
+  button.addEventListener('click', async () => {
+    if (!armed) {
+      button.classList.add('armed');
+      button.textContent = 'Delete?';
+      armed = setTimeout(() => {
+        armed = null;
+        button.classList.remove('armed');
+        button.textContent = '🗑';
+      }, 4000);
+      return;
+    }
+    clearTimeout(armed);
+    button.disabled = true;
+    button.textContent = 'Deleting…';
+    try {
+      await api('delete', { path: r.path });
+      recordings = recordings.filter((x) => x.path !== r.path);
+      renderRecordings();
+    } catch (e) {
+      button.disabled = false;
+      button.textContent = '🗑';
+      armed = null;
+      button.classList.remove('armed');
+      showMessage(`Couldn't delete ${label}: ${e.message}`);
+    }
+  });
+  return button;
 }
 
 async function loadRecordings() {
