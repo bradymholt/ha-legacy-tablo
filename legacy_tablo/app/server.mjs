@@ -186,10 +186,12 @@ async function refreshGuide() {
       latest = Math.max(latest, start);
       if (!byChannel.has(d.channel_path)) byChannel.set(d.channel_path, []);
       byChannel.get(d.channel_path).push({
+        path: a.path,
+        series_path: a.series_path || null,
+        ...scheduleState(a),
         title: d.show_title || a.movie_airing?.title || 'Untitled',
         episode: a.episode?.title && a.episode.title !== 'None' ? a.episode.title : '',
         description: a.episode?.description || a.movie_airing?.description || a.event?.description || '',
-        scheduled: a.schedule?.state === 'scheduled',
         start,
         end: start + (d.duration || 0) * 1000,
       });
@@ -198,6 +200,58 @@ async function refreshGuide() {
   }
   for (const list of byChannel.values()) list.sort((x, y) => x.start - y.start);
   guide = { at: Date.now(), byChannel };
+}
+
+function scheduleState(a) {
+  const state = a.schedule?.state || 'none';
+  const skip = a.schedule?.skip_reason;
+  return { scheduled: state === 'scheduled', state, skip: skip && skip !== 'none' ? skip : null };
+}
+
+const RECORDABLE = /^\/guide\/(series\/episodes|movies\/airings|sports\/events)\/\d+$/;
+const SERIES = /^\/guide\/series\/\d+$/;
+const RULES = ['all', 'new', 'none'];
+
+function badRequest(message) {
+  const err = new Error(message);
+  err.status = 400;
+  return err;
+}
+
+function cachedAirings(match) {
+  return [...guide.byChannel.values()].flat().filter(match);
+}
+
+async function refreshScheduled(entries) {
+  const out = {};
+  for (let i = 0; i < entries.length; i += 50) {
+    const result = await tablo('/batch', { method: 'POST', body: entries.slice(i, i + 50).map((e) => e.path) });
+    for (const e of entries.slice(i, i + 50)) {
+      if (!result[e.path]) continue;
+      Object.assign(e, scheduleState(result[e.path]));
+      out[e.path] = { scheduled: e.scheduled, state: e.state, skip: e.skip };
+    }
+  }
+  return out;
+}
+
+async function seriesRule(seriesPath) {
+  if (!SERIES.test(seriesPath || '')) throw badRequest('Not a series');
+  const s = await tablo(seriesPath);
+  return { rule: s.schedule_rule || s.schedule?.rule || 'none' };
+}
+
+async function schedule({ path: airingPath, record, series, rule }) {
+  if (series) {
+    if (!SERIES.test(series) || !RULES.includes(rule)) throw badRequest('Invalid series rule');
+    await tablo(series, { method: 'PATCH', body: { schedule: rule } });
+    return { rule, airings: await refreshScheduled(cachedAirings((e) => e.series_path === series)) };
+  }
+  if (!RECORDABLE.test(airingPath || '')) throw badRequest('Not something that can be recorded');
+  await tablo(airingPath, { method: 'PATCH', body: { scheduled: Boolean(record) } });
+  const entries = cachedAirings((e) => e.path === airingPath);
+  if (!entries.length) entries.push({ path: airingPath });
+  return { airings: await refreshScheduled(entries) };
 }
 
 async function nowNext() {
@@ -381,6 +435,8 @@ const server = http.createServer(async (req, res) => {
     if (p === '/api/recordings') return sendJson(res, 200, await recordings());
     if (p === '/api/guide/now') return sendJson(res, 200, await nowNext());
     if (p === '/api/guide') return sendJson(res, 200, await guideGrid(Number(url.searchParams.get('hours')) || 12));
+    if (p === '/api/schedule' && req.method === 'POST') return sendJson(res, 200, await schedule(await readBody(req)));
+    if (p === '/api/schedule') return sendJson(res, 200, await seriesRule(url.searchParams.get('series')));
     if (p === '/api/watch' && req.method === 'POST') return sendJson(res, 200, await watch((await readBody(req)).path));
     if (p === '/api/keepalive' && req.method === 'POST') return sendJson(res, 200, await session((await readBody(req)).token, 'keepalive'));
     if (p === '/api/stop' && req.method === 'POST') return sendJson(res, 200, await session((await readBody(req)).token, 'stop'));

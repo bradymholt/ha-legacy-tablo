@@ -161,6 +161,17 @@ main { padding: 20px; max-width: 1400px; margin: 0 auto; }
 .detail-actions { display: flex; align-items: flex-start; gap: 8px; }
 .detail-actions button { border: 0; border-radius: 8px; padding: 7px 12px; background: #2a313b; color: var(--text); font: inherit; cursor: pointer; }
 .detail-actions button.primary { background: var(--accent); color: #fff; }
+.detail-rec { margin-top: 4px; font-size: 13px; color: var(--muted); }
+.detail-rec.scheduled { color: var(--text); }
+.detail-rec.conflict { color: #f0a35e; }
+.detail-error { color: #f0a35e; font-size: 13px; }
+.detail-error:empty { display: none; }
+.record-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 12px; }
+.record-actions button { border: 0; border-radius: 8px; padding: 7px 12px; background: #2a313b; color: var(--text); font: inherit; cursor: pointer; }
+.record-actions button.primary { background: var(--accent); color: #fff; }
+.record-actions button:disabled { opacity: 0.5; cursor: default; }
+.segmented { display: flex; align-items: center; gap: 4px; }
+.seg-label { color: var(--muted); font-size: 13px; margin-right: 4px; }
 
 #search {
   width: 100%;

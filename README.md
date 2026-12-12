@@ -9,7 +9,7 @@ Tablo no longer develops for its legacy devices, and its web app no longer works
 ## Features
 
 - **Live TV** with what's on now and next for every channel, and a progress bar for the current show
-- **Guide grid** for the next 12 hours: tap a show that's on now to watch it, or any later show for its details. Shows scheduled to record are marked with a red dot.
+- **Guide grid** for the next 12 hours: tap a show that's on now to watch it, or any later show to record it, or record every new or every airing of a series. Shows scheduled to record are marked with a red dot.
 - **Recordings** library with thumbnails and a filter
 - **Plays in the browser** using hls.js (Chrome, Firefox, Edge, Safari) or native HLS where needed
 - **Tuner and disk status** in the header
@@ -46,7 +46,7 @@ Video is streamed at the Tablo's own quality setting (set in the Tablo's setting
 
 ## Not yet supported
 
-- Scheduling or deleting recordings
+- Deleting recordings
 
 ## Disclaimer
 
