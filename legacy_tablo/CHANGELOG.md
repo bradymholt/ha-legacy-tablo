@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.1
+
+- If the Tablo is offline when you open the add-on, the page keeps trying and fills in by itself once the Tablo is back. No need to reload or restart the add-on.
+
 ## 0.6.0
 
 - Delete recordings: tap the trash button on a recording, then tap again to confirm.
