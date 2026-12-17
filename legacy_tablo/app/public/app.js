@@ -368,22 +368,33 @@ if (['#recordings', '#guide'].includes(location.hash)) showView(location.hash.sl
 
 $('#search').addEventListener('input', renderRecordings);
 
-async function init() {
+const RETRY_MS = 10000;
+
+async function loadAll() {
+  try {
+    await Promise.all([loadChannels(), loadRecordings()]);
+  } catch (e) {
+    // Keep trying, so the page fills in on its own once the Tablo is back.
+    showMessage(`Couldn't reach the Tablo: ${e.message}. Trying again…`);
+    setTimeout(loadAll, RETRY_MS);
+    return;
+  }
+  showMessage('');
+  loadStatus();
+  renderGuideGrid();
+  loadGuide();
+  if ($('#guide').classList.contains('active')) loadGuideGrid();
+  setInterval(() => {
+    loadGuide();
+    if ($('#guide').classList.contains('active')) loadGuideGrid();
+  }, 60000);
+}
+
+function init() {
   showMessage('Loading…');
   loadStatus();
   setInterval(loadStatus, 30000);
-  try {
-    await Promise.all([loadChannels(), loadRecordings()]);
-    renderGuideGrid();
-    loadGuide();
-    setInterval(() => {
-      loadGuide();
-      if ($('#guide').classList.contains('active')) loadGuideGrid();
-    }, 60000);
-    showMessage('');
-  } catch (e) {
-    showMessage(`Couldn't reach the Tablo: ${e.message}`);
-  }
+  loadAll();
 }
 
 init();
