@@ -9,6 +9,6 @@ Watch live TV and recordings from a legacy Tablo OTA DVR (DUAL, DUAL LITE, QUAD)
 ## Tips
 
 - Closing the player ends the stream so the tuner is free for the next channel.
-- To make remote viewing smoother, lower the live TV quality in the Tablo's own settings.
+- To make remote viewing smoother, lower the live TV quality with the picker at the top of the Live TV tab.
 
 Unofficial project, not affiliated with Tablo.

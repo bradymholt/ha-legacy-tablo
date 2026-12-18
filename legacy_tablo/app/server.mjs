@@ -87,13 +87,94 @@ function hostFailed() {
   hostVerified = false;
 }
 
-async function tablo(pathname, { method = 'GET', body } = {}) {
+// Settings changes need a registered client. The Tablo app registers once: it gets a
+// short-lived token from Tablo's cloud (only issued from the Tablo's own network), opens
+// a WAMP v1 websocket on port 8887, connects as a guest with that token and calls
+// clients/register. After that, `Authorization: tablo-w:<clientID>` is all a request needs.
+const CLIENT_FILE = process.env.TABLO_CLIENT_FILE || '/data/tablo_client.json';
+const WAMP = 'http://api.slipstream.nuvyyo.com/';
+let registering = null;
+
+function savedClient(serverId) {
+  try {
+    const saved = JSON.parse(fs.readFileSync(CLIENT_FILE, 'utf8'));
+    return saved.serverId === serverId ? saved.clientID : null;
+  } catch {
+    return null;
+  }
+}
+
+function wampCalls(host, calls) {
+  return new Promise((resolve, reject) => {
+    const ws = new WebSocket(`ws://${host}:8887/`, ['slipstream']);
+    const timer = setTimeout(() => finish(new Error('Timed out registering with the Tablo')), 30000);
+    const results = [];
+    function finish(err) {
+      clearTimeout(timer);
+      ws.close();
+      err ? reject(err) : resolve(results);
+    }
+    function next() {
+      const i = results.length;
+      if (i === calls.length) return finish();
+      ws.send(JSON.stringify([2, `c${i}`, WAMP + calls[i][0], calls[i][1]]));
+    }
+    ws.onerror = () => finish(new Error("Couldn't open a connection to the Tablo on port 8887"));
+    ws.onmessage = (m) => {
+      const msg = JSON.parse(m.data);
+      if (msg[0] === 0) return next();
+      if (msg[0] === 4) return finish(new Error(`Tablo refused ${calls[results.length][0]}: ${msg[3] || msg[2]}`));
+      if (msg[0] === 3) {
+        results.push(msg[2]);
+        next();
+      }
+    };
+  });
+}
+
+async function registerClient(host, serverId) {
+  const res = await fetch('https://api.tablotv.com/assocserver/getiptoken/', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ sid: serverId, buildnum: 0 }),
+    signal: AbortSignal.timeout(10000),
+  });
+  const { token, date } = await res.json();
+  if (!token) throw new Error("Tablo's cloud service didn't issue a local access token");
+  const deviceName = 'Home Assistant Legacy Tablo';
+  const connect = { localToken: token, localTokenDate: date, clientBuild: 0, clientVersion: 'ha-legacy-tablo', clientType: 'html5', deviceName, smartSyncVersion: 1 };
+  const [, reg] = await wampCalls(host, [
+    ['session/connect', { ...connect, guest: true }],
+    ['clients/register', { deviceName, deviceID: `ha-legacy-tablo-${serverId}`, smartSyncVersion: 1 }],
+  ]);
+  if (!reg?.clientID) throw new Error("The Tablo didn't return a client ID");
+  // A new client isn't accepted until it has connected once as itself, in a fresh session.
+  await wampCalls(host, [['session/connect', { ...connect, guest: false, clientID: String(reg.clientID) }]]);
+  fs.writeFileSync(CLIENT_FILE, JSON.stringify({ serverId, clientID: reg.clientID }));
+  console.log('Registered with the Tablo for settings changes');
+  return reg.clientID;
+}
+
+async function clientId(host, { renew = false } = {}) {
+  const info = await tablo('/server/info');
+  if (!renew) {
+    const saved = savedClient(info.server_id);
+    if (saved) return saved;
+  }
+  registering ||= registerClient(host, info.server_id).finally(() => {
+    registering = null;
+  });
+  return registering;
+}
+
+async function tablo(pathname, { method = 'GET', body, auth = false, renewed = false } = {}) {
   const host = await discoverHost();
+  const authorization = auth ? { authorization: `tablo-w:${await clientId(host, { renew: renewed })}` } : {};
   let res;
   try {
     res = await fetch(`http://${host}:${API_PORT}${pathname}`, {
       method,
-      headers: { 'user-agent': USER_AGENT, ...(body ? { 'content-type': 'application/json' } : {}) },
+      headers: { 'user-agent': USER_AGENT, ...authorization, ...(body ? { 'content-type': 'application/json' } : {}) },
       body: body === undefined ? undefined : JSON.stringify(body),
       signal: AbortSignal.timeout(30000),
     });
@@ -107,6 +188,10 @@ async function tablo(pathname, { method = 'GET', body } = {}) {
     data = text ? JSON.parse(text) : null;
   } catch {
     data = text;
+  }
+  if (res.status === 401 && auth && !renewed) {
+    // The saved client may have been removed from the Tablo; register again once.
+    return tablo(pathname, { method, body, auth, renewed: true });
   }
   if (!res.ok) {
     const err = new Error(data?.error?.description || `Tablo returned ${res.status}`);
@@ -313,7 +398,7 @@ async function setLiveQuality(quality) {
     err.status = 400;
     throw err;
   }
-  await tablo('/settings/info', { method: 'PATCH', body: { livetv_quality: quality } });
+  await tablo('/settings/info', { method: 'PATCH', body: { livetv_quality: quality }, auth: true });
   return liveQuality();
 }
 

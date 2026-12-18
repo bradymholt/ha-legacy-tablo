@@ -82,7 +82,7 @@ async function changeQuality() {
   try {
     const { current } = await api('quality', { quality: select.value });
     select.value = current;
-    qualityNote(`✓ Live TV quality set to ${select.selectedOptions[0].textContent}. It takes effect the next time you start a live channel; a stream that's already playing keeps its old quality.`);
+    qualityNote(`✓ Live TV quality set to ${select.selectedOptions[0].textContent}. Pick a channel to watch at this quality.`);
   } catch (e) {
     await loadQuality();
     qualityNote(`Couldn't change the quality: ${e.message}`, true);
