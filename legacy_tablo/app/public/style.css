@@ -246,3 +246,6 @@ video { flex: 1; width: 100%; min-height: 0; background: #000; }
 
 .quality { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; color: var(--muted); font-size: 13px; }
 .quality select { font: inherit; }
+
+.quality-note { margin: -4px 0 12px; font-size: 13px; color: var(--muted); }
+.quality-note.error { color: var(--live); }

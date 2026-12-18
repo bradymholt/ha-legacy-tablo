@@ -69,16 +69,23 @@ async function loadQuality() {
   }
 }
 
+function qualityNote(text, isError = false) {
+  const note = $('#quality-note');
+  note.textContent = text;
+  note.classList.toggle('error', isError);
+  note.hidden = !text;
+}
+
 async function changeQuality() {
   const select = $('#quality');
   select.disabled = true;
   try {
     const { current } = await api('quality', { quality: select.value });
     select.value = current;
-    showMessage('Live TV quality updated. It applies the next time you start a channel.');
+    qualityNote(`✓ Live TV quality set to ${select.selectedOptions[0].textContent}. It takes effect the next time you start a live channel; a stream that's already playing keeps its old quality.`);
   } catch (e) {
-    showMessage(`Couldn't change the quality: ${e.message}`);
     await loadQuality();
+    qualityNote(`Couldn't change the quality: ${e.message}`, true);
   }
   select.disabled = false;
 }
