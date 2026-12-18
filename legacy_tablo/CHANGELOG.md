@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.1
+
+- Fix changing the live TV quality, which failed with "Authentication failure". The first time you change it, the add-on registers itself with the Tablo (it shows up as "Home Assistant Legacy Tablo"), the same way the Tablo apps do.
+- Clearer message after changing the quality.
+
 ## 0.7.0
 
 - Change the live TV quality from the Live TV tab, so remote viewing over a slow connection doesn't buffer.
