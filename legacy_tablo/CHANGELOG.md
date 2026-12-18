@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.0
+
+- Change the live TV quality from the Live TV tab, so remote viewing over a slow connection doesn't buffer.
+
 ## 0.6.1
 
 - If the Tablo is offline when you open the add-on, the page keeps trying and fills in by itself once the Tablo is back. No need to reload or restart the add-on.

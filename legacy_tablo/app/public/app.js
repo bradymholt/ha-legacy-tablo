@@ -56,6 +56,33 @@ async function loadStatus() {
   }
 }
 
+async function loadQuality() {
+  const select = $('#quality');
+  try {
+    const { current, options } = await api('quality');
+    if (!options.length) return;
+    select.replaceChildren(...options.map((o) => el('option', { value: o.path }, o.name)));
+    select.value = current;
+    select.disabled = false;
+  } catch {
+    select.closest('label').hidden = true;
+  }
+}
+
+async function changeQuality() {
+  const select = $('#quality');
+  select.disabled = true;
+  try {
+    const { current } = await api('quality', { quality: select.value });
+    select.value = current;
+    showMessage('Live TV quality updated. It applies the next time you start a channel.');
+  } catch (e) {
+    showMessage(`Couldn't change the quality: ${e.message}`);
+    await loadQuality();
+  }
+  select.disabled = false;
+}
+
 let channels = [];
 let nowNext = {};
 
@@ -381,6 +408,7 @@ async function loadAll() {
   }
   showMessage('');
   loadStatus();
+  loadQuality();
   renderGuideGrid();
   loadGuide();
   if ($('#guide').classList.contains('active')) loadGuideGrid();
@@ -391,6 +419,7 @@ async function loadAll() {
 }
 
 function init() {
+  $('#quality').addEventListener('change', changeQuality);
   showMessage('Loading…');
   loadStatus();
   setInterval(loadStatus, 30000);

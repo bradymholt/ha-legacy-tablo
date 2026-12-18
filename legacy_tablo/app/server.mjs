@@ -296,6 +296,27 @@ async function status() {
   };
 }
 
+const QUALITY = /^\/settings\/recording_qualities\/\d+$/;
+
+async function liveQuality() {
+  const [info, list] = await Promise.all([tablo('/settings/info'), tablo('/settings/recording_qualities/live')]);
+  const paths = Array.isArray(list) ? list : [];
+  const options = (await batch(paths, { fresh: olderThan(6 * 3600e3) }))
+    .map((o) => ({ path: o.path, name: o.recording_quality?.name || o.name, available: o.recording_quality?.available ?? o.available ?? true }))
+    .filter((o) => o.name && o.available !== false);
+  return { current: info.livetv_quality, options };
+}
+
+async function setLiveQuality(quality) {
+  if (!QUALITY.test(quality || '')) {
+    const err = new Error('Not a quality setting');
+    err.status = 400;
+    throw err;
+  }
+  await tablo('/settings/info', { method: 'PATCH', body: { livetv_quality: quality } });
+  return liveQuality();
+}
+
 const WATCHABLE = /^\/(guide\/channels|recordings\/series\/episodes|recordings\/movies\/airings|recordings\/sports\/events|recordings\/programs)\/\d+$/;
 
 async function watch(target) {
@@ -444,6 +465,8 @@ const server = http.createServer(async (req, res) => {
     if (p.startsWith('/stream/')) return proxyStream(req, res, p + url.search);
     if (p.startsWith('/images/')) return proxyImage(res, p.slice('/images/'.length).replace(/\D/g, ''));
     if (p === '/api/status') return sendJson(res, 200, await status());
+    if (p === '/api/quality' && req.method === 'POST') return sendJson(res, 200, await setLiveQuality((await readBody(req)).quality));
+    if (p === '/api/quality') return sendJson(res, 200, await liveQuality());
     if (p === '/api/channels') return sendJson(res, 200, await channels());
     if (p === '/api/recordings') return sendJson(res, 200, await recordings());
     if (p === '/api/guide/now') return sendJson(res, 200, await nowNext());
